@@ -1,0 +1,10 @@
+{
+  "name": "gamewatch",
+  "version": "2.0.0",
+  "private": true,
+  "description": "GameWatch - parental game monitor. Static landing + dashboard, Vercel serverless API, Stripe as the only database.",
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "stripe": "^17.7.0"
+  }
+}

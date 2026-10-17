@@ -131,6 +131,14 @@
 
   .hidden { display: none; }
 
+  /* Account bar */
+  .account-bar { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 20px; }
+  .account-row { display: flex; gap: 10px; }
+  .account-note { font-size: 12px; color: var(--dim); margin-top: 8px; }
+  .account-note.pro { color: var(--green); }
+  .account-note.err { color: var(--red); }
+
   @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
   @media (max-width: 600px) {
     .form-row { flex-direction: column; }
@@ -150,8 +158,18 @@
     </div>
     <div class="header-actions">
       <button class="btn btn-pro" id="proBtn" onclick="showUpgrade()">PRO</button>
+      <button class="btn btn-outline hidden" id="billingBtn" onclick="openPortal()">Manage billing</button>
       <button class="btn btn-outline" id="alertBtn" onclick="enableNotifications()">🔕 Enable Alerts</button>
     </div>
+  </div>
+
+  <!-- Account (Stripe is the database: the email you pay with is your account) -->
+  <div class="account-bar" id="accountBar">
+    <div class="account-row">
+      <input class="input" type="email" placeholder="Your email (free plan works without paying)" id="emailInput" autocomplete="email">
+      <button class="btn btn-green" onclick="saveEmail()">Save</button>
+    </div>
+    <div class="account-note" id="accountNote">Enter your email once. If you ever upgrade, Pro unlocks on any device you enter it on.</div>
   </div>
 
   <!-- Tabs -->
@@ -178,10 +196,10 @@
         <div class="form-row">
           <select class="input" id="gameSelect">
             <option value="roblox">🎮 Roblox</option>
-            <option value="fortnite">🎯 Fortnite</option>
-            <option value="minecraft">⛏️ Minecraft</option>
-            <option value="apex">🔫 Apex Legends</option>
-            <option value="valorant">🎪 Valorant</option>
+            <option value="fortnite" disabled>🎯 Fortnite (coming soon)</option>
+            <option value="minecraft" disabled>⛏️ Minecraft (coming soon)</option>
+            <option value="apex" disabled>🔫 Apex Legends (coming soon)</option>
+            <option value="valorant" disabled>🎪 Valorant (coming soon)</option>
           </select>
           <input class="input" placeholder="Roblox username" id="usernameInput">
         </div>
@@ -220,14 +238,14 @@
       <div class="pro-feature"><span class="check">✓</span> 10-second status checks (3x faster)</div>
       <div class="pro-feature"><span class="check">✓</span> Daily & weekly screen time reports</div>
       <div class="pro-feature"><span class="check">✓</span> Configurable time limits & bedtime alerts</div>
-      <div class="pro-feature"><span class="check">✓</span> Multi-game tracking (Fortnite, Minecraft, etc.)</div>
-      <div class="pro-feature"><span class="check">✓</span> SMS & email notifications</div>
+      <div class="pro-feature"><span class="check">✓</span> Fortnite &amp; Minecraft when they launch (Roblox now)</div>
+      <div class="pro-feature"><span class="check">✓</span> Email alerts (SMS coming)</div>
     </div>
-    <!-- REPLACE THIS HREF WITH YOUR STRIPE PAYMENT LINK -->
-    <a href="https://buy.stripe.com/aFaeV63C22i18H04C80Fi00" class="btn btn-pro btn-full" style="display:block;text-align:center;text-decoration:none">
+    <div class="error hidden" id="upgradeError" style="margin-bottom:10px"></div>
+    <button class="btn btn-pro btn-full" id="checkoutBtn" onclick="startCheckout()">
       Upgrade to Pro — $4.99/mo
-    </a>
-    <p class="trial-note">7-day free trial • Cancel anytime</p>
+    </button>
+    <p class="trial-note">7-day free trial • Cancel anytime • Checkout by Stripe</p>
   </div>
 </div>
 
@@ -246,38 +264,127 @@ const STATUS = {
   3: { label: "In Studio", color: "#8B5CF6", dot: "#A78BFA" },
 };
 
+// GameWatch v2 - "Stripe is the database": no accounts, no passwords. The email you pay with IS the account.
+// Free: 2 profiles, 30s polling. Pro: unlimited profiles, 10s polling. /api/status asks Stripe; nothing is trusted from localStorage.
+const PAYMENT_LINK_FALLBACK = "https://buy.stripe.com/aFaeV63C22i18H04C80Fi00"; // used only if /api/checkout is not configured yet
 let children = JSON.parse(localStorage.getItem('gw_children') || '[]');
 let logs = JSON.parse(localStorage.getItem('gw_logs') || '[]');
 let prevStatuses = {};
 let notificationsOn = false;
-let isPro = localStorage.getItem('gw_pro') === '1';
+let email = (localStorage.getItem('gw_email') || '').trim().toLowerCase();
+let isPro = false;          // decided by /api/status (Stripe), never by local storage
+let proInfo = null;
 let pollTimer = null;
+let apiDown = false;        // true when /api is unreachable (e.g. file:// or static host) -> direct Roblox calls are attempted instead
 
 function save() {
   localStorage.setItem('gw_children', JSON.stringify(children));
   localStorage.setItem('gw_logs', JSON.stringify(logs));
 }
 
-// === ROBLOX API ===
+// === ACCOUNT (email -> Stripe) ===
+function setAccountNote(text, cls) {
+  const el = document.getElementById('accountNote');
+  el.textContent = text; el.className = 'account-note' + (cls ? ' ' + cls : '');
+}
+
+async function refreshPro() {
+  if (!email) { isPro = false; applyPlan(); return; }
+  try {
+    const r = await fetch('/api/status?email=' + encodeURIComponent(email), { cache: 'no-store' });
+    const d = await r.json();
+    if (!r.ok) { setAccountNote(d.error || 'Could not check your plan', 'err'); isPro = false; applyPlan(); return; }
+    isPro = !!d.pro; proInfo = d;
+    if (isPro) {
+      const renews = d.renews ? new Date(d.renews).toLocaleDateString() : '';
+      setAccountNote(`Pro is active for ${email}${d.status === 'trialing' ? ' (free trial)' : ''}${renews ? (d.cancelAtPeriodEnd ? ' - ends ' : ' - renews ') + renews : ''}.`, 'pro');
+    } else {
+      setAccountNote(`Free plan for ${email}. Upgrade any time - Pro unlocks the moment Stripe confirms the payment.`);
+    }
+  } catch {
+    apiDown = true; isPro = false;
+    setAccountNote('Plan check unavailable right now (API not reachable). Running on the free plan.', 'err');
+  }
+  applyPlan();
+}
+
+function applyPlan() {
+  document.getElementById('proBtn').style.display = isPro ? 'none' : '';
+  document.getElementById('billingBtn').classList.toggle('hidden', !isPro);
+  document.getElementById('proNote').style.display = isPro ? 'none' : '';
+  if (children.length > 0) startPolling(); else render();
+}
+
+async function saveEmail() {
+  const v = document.getElementById('emailInput').value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { setAccountNote('Enter a valid email', 'err'); return; }
+  email = v; localStorage.setItem('gw_email', email);
+  setAccountNote('Checking your plan...');
+  await refreshPro();
+}
+
+async function startCheckout() {
+  const err = document.getElementById('upgradeError');
+  err.classList.add('hidden');
+  if (!email) { err.textContent = 'Enter and save your email first - Pro is tied to it.'; err.classList.remove('hidden'); return; }
+  const btn = document.getElementById('checkoutBtn');
+  btn.disabled = true; btn.textContent = 'Opening secure checkout...';
+  try {
+    const r = await fetch('/api/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok && d.url) { window.location.href = d.url; return; }
+    if (r.status === 503 || r.status === 404) { window.location.href = PAYMENT_LINK_FALLBACK; return; } // billing not wired yet -> payment link
+    err.textContent = d.error || 'Checkout failed. Try again.'; err.classList.remove('hidden');
+  } catch {
+    window.location.href = PAYMENT_LINK_FALLBACK;
+  } finally {
+    btn.disabled = false; btn.textContent = 'Upgrade to Pro — $4.99/mo';
+  }
+}
+
+async function openPortal() {
+  if (!email) return;
+  try {
+    const r = await fetch('/api/portal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+    const d = await r.json();
+    if (r.ok && d.url) window.location.href = d.url; else setAccountNote(d.error || 'Could not open billing', 'err');
+  } catch { setAccountNote('Could not open billing (API not reachable)', 'err'); }
+}
+
+// === ROBLOX (through /api/presence; direct calls only as a fallback when the API is not there) ===
+async function apiPresence(body) {
+  if (apiDown) return null;
+  try {
+    const r = await fetch('/api/presence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' });
+    if (r.status === 404) { apiDown = true; return null; }
+    if (!r.ok) return null;
+    return await r.json();
+  } catch { return null; }
+}
+
 async function resolveRobloxUser(username) {
+  const d = await apiPresence({ usernames: [username] });
+  if (d) { const u = (d.users || []).find(x => (x.username || '').toLowerCase() === username.toLowerCase()) || (d.users || [])[0]; return u ? u.userId : null; }
   try {
     const r = await fetch("https://users.roblox.com/v1/usernames/users", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ usernames: [username], excludeBannedUsers: false }),
     });
-    const d = await r.json();
-    return d.data && d.data.length > 0 ? d.data[0].id : null;
+    const dd = await r.json();
+    return dd.data && dd.data.length > 0 ? dd.data[0].id : null;
   } catch { return null; }
 }
 
 async function checkRobloxPresence(userIds) {
+  const d = await apiPresence({ userIds });
+  if (d) return (d.users || []).map(u => ({ userId: u.userId, userPresenceType: u.presence, lastLocation: u.lastLocation }));
   try {
     const r = await fetch("https://presence.roblox.com/v1/presence/users", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ userIds }),
     });
-    const d = await r.json();
-    return d.userPresences || [];
+    const dd = await r.json();
+    return dd.userPresences || [];
   } catch { return []; }
 }
 
@@ -414,9 +521,6 @@ function render() {
     list.appendChild(card);
   }
 
-  // Pro button
-  if (isPro) document.getElementById('proBtn').style.display = 'none';
-  if (isPro) document.getElementById('proNote').style.display = 'none';
 }
 
 function renderTimer(start) {
@@ -523,9 +627,20 @@ document.getElementById('gameSelect').addEventListener('change', function() {
 setInterval(() => { if (children.some(c => c.sessionStart)) render(); }, 1000);
 
 // Boot
-updateActivityTab();
-render();
-if (children.length > 0) startPolling();
+(function boot() {
+  const q = new URLSearchParams(location.search);
+  if (q.get('email')) { email = q.get('email').trim().toLowerCase(); localStorage.setItem('gw_email', email); }
+  if (email) document.getElementById('emailInput').value = email;
+  if (q.get('checkout') === 'success') setAccountNote('Payment received - confirming your Pro plan with Stripe...');
+  else if (q.get('checkout') === 'cancel') setAccountNote('Checkout cancelled. You are on the free plan.');
+  if (q.has('checkout') || q.has('email') || q.has('pro')) history.replaceState(null, '', location.pathname);
+  if (location.hash === '#pro') { history.replaceState(null, '', location.pathname); setTimeout(showUpgrade, 300); }
+  updateActivityTab();
+  render();
+  if (children.length > 0) startPolling();
+  refreshPro();
+  if (q.get('checkout') === 'success') { setTimeout(refreshPro, 8000); setTimeout(refreshPro, 25000); } // Stripe may take a few seconds
+})();
 </script>
 </body>
 </html>
