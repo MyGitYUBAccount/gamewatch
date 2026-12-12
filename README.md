@@ -16,8 +16,12 @@ No source from those repositories is stored here and none is changed. The steps 
 
 ## What comes back
 
-`result/` holds the app file encrypted to one key (`build/tower_cert.pem`; the private half is on the repository
-owner's own computer), its size and its SHA-256, and a short stage log.
+`result/` holds the app file in two forms, each encrypted to one key (`build/tower_cert.pem`; the private half is on
+the repository owner's own computer), with sizes and SHA-256 values in `manifest.txt` and a short stage log:
+
+- `TensorFold-plain`: exactly what `xcodebuild` made, no signature at all.
+- `TensorFold-entitled`: the same files plus a placeholder signature (ad hoc, no certificate) that carries the app's own
+  entitlements file, so a tool that re-signs the app can see that it asks for the increased memory limit.
 
 It is a personal build for the owner's own phone. It is not a release and not a download for anyone else: the names and
 logos inside the app belong to ThinkOff and to the TensorFold project (see `TRADEMARKS.md` in the app repository).

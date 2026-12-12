@@ -93,29 +93,50 @@ package)
   codesign -dv "$A" 2>&1 || true   # expected: not signed at all
   du -sh "$A"
   echo "files in the app: $(find "$A" -type f | wc -l)"
-  rm -rf "$OUT/pkg"
-  mkdir -p "$OUT/pkg/Payload"
-  ditto "$A" "$OUT/pkg/Payload/TensorFold.app"
-  IPA="$OUT/TensorFold-unsigned.ipa"
-  rm -f "$IPA"
-  ( cd "$OUT/pkg" && zip -qry "$IPA" Payload )
-  SHA=$(shasum -a 256 "$IPA" | awk '{print $1}')
-  BYTES=$(stat -f %z "$IPA")
-  note "ipa: $BYTES bytes, sha256 $SHA"
-  # Lock it: only the holder of the private key that matches build/tower_cert.pem can open the result.
   OPENSSL="$(brew --prefix openssl@3 2>/dev/null || true)/bin/openssl"
   [ -x "$OPENSSL" ] || OPENSSL=/usr/bin/openssl
   "$OPENSSL" version
-  "$OPENSSL" smime -encrypt -binary -aes-256-cbc -in "$IPA" -out "$OUT/ipa.p7m" -outform DER "$BR/build/tower_cert.pem"
   R="$OUT/result"
   rm -rf "$R"
   mkdir -p "$R"
-  split -b 40m "$OUT/ipa.p7m" "$R/ipa.p7m.part-"
-  printf '%s\n' "$SHA" > "$R/ipa.sha256"
-  printf '%s\n' "$BYTES" > "$R/ipa.bytes"
-  shasum -a 256 "$OUT/ipa.p7m" | awk '{print $1}' > "$R/ipa.p7m.sha256"
+  : > "$R/manifest.txt"
+
+  pack() { # app-dir name : zip it as an .ipa, then lock it so only the holder of the tower's private key can open it
+    rm -rf "$OUT/pkg"
+    mkdir -p "$OUT/pkg/Payload"
+    ditto "$1" "$OUT/pkg/Payload/TensorFold.app"
+    ipa="$OUT/$2.ipa"
+    rm -f "$ipa"
+    ( cd "$OUT/pkg" && zip -qry "$ipa" Payload )
+    sha=$(shasum -a 256 "$ipa" | awk '{print $1}')
+    bytes=$(stat -f %z "$ipa")
+    "$OPENSSL" smime -encrypt -binary -aes-256-cbc -in "$ipa" -out "$OUT/$2.p7m" -outform DER "$BR/build/tower_cert.pem"
+    split -b 40m "$OUT/$2.p7m" "$R/$2.ipa.p7m.part-"
+    lsha=$(shasum -a 256 "$OUT/$2.p7m" | awk '{print $1}')
+    lbytes=$(stat -f %z "$OUT/$2.p7m")
+    printf '%s ipa_bytes=%s ipa_sha256=%s locked_bytes=%s locked_sha256=%s\n' "$2" "$bytes" "$sha" "$lbytes" "$lsha" >> "$R/manifest.txt"
+    note "$2.ipa: $bytes bytes, sha256 $sha; locked $lbytes bytes"
+  }
+
+  # 1. plain: exactly what xcodebuild made, no signature at all
+  pack "$A" TensorFold-plain
+
+  # 2. entitled: the same files plus a placeholder signature (ad hoc, no certificate) that carries the app's own
+  #    entitlements file. A sideloading tool replaces the signature, but it reads which entitlements the app asks for
+  #    from the one it replaces; an unsigned app has none to read.
+  E="$OUT/entitled/TensorFold.app"
+  rm -rf "$OUT/entitled"
+  mkdir -p "$OUT/entitled"
+  ditto "$A" "$E"
+  cat "$APP/Resources/TensorFold.entitlements"
+  codesign --force --sign - --entitlements "$APP/Resources/TensorFold.entitlements" --generate-entitlement-der "$E"
+  codesign --verify --strict "$E"
+  codesign -dv "$E" 2>&1 || true
+  codesign -d --entitlements - "$E" 2>&1 || true
+  pack "$E" TensorFold-entitled
+
   ls -l "$R"
-  note "locked: $(stat -f %z "$OUT/ipa.p7m") bytes in $(ls "$R" | grep -c 'part-') part(s)"
+  cat "$R/manifest.txt"
   ;;
 
 report)
