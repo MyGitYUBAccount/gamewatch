@@ -1,0 +1,10 @@
+2026-12-12T19:10:53Z run 49014467213 attempt 1 on macOS 26.7.3 arm64
+2026-12-12T19:10:55Z xcode Xcode 26.6 Build version 17F113 iphoneos-sdk 26.5 zig 0.17.0
+2026-12-12T19:11:04Z sources fetched: app 062cc60acd3b6079c9c17ba644f9cf6bb7349fd6 engine dfc9e456ce80a58ead9449ee56116dc331431ce5
+2026-12-12T19:11:05Z zig lib dir patched for iOS (source: /Users/runner/work/_temp/443e43fa-96b9-47da-b3b4-6c2d184dff61/zig-aarch64-macos-0.17.0/lib)
+2026-12-12T19:13:40Z engine library built in 155 s: libtfqwen4.a 15806992 bytes
+2026-12-12T19:13:52Z xcode project generated
+2026-12-12T19:14:21Z xcodebuild ok: scheme build, the same call as upstream scripts/build_ios.sh
+2026-12-12T19:14:25Z ipa: 1844920 bytes, sha256 10604cff432697e004d1facd9cb374b9aeebcdfb045c6856e0ea5ef3449bd441
+2026-12-12T19:14:25Z locked: 1845487 bytes in 1 part(s)
+2026-12-12T19:14:25Z job status: success
