@@ -1,10 +1,10 @@
-2026-12-12T19:10:53Z run 49014467213 attempt 1 on macOS 26.7.3 arm64
-2026-12-12T19:10:55Z xcode Xcode 26.6 Build version 17F113 iphoneos-sdk 26.5 zig 0.17.0
-2026-12-12T19:11:04Z sources fetched: app 062cc60acd3b6079c9c17ba644f9cf6bb7349fd6 engine dfc9e456ce80a58ead9449ee56116dc331431ce5
-2026-12-12T19:11:05Z zig lib dir patched for iOS (source: /Users/runner/work/_temp/443e43fa-96b9-47da-b3b4-6c2d184dff61/zig-aarch64-macos-0.17.0/lib)
-2026-12-12T19:13:40Z engine library built in 155 s: libtfqwen4.a 15806992 bytes
-2026-12-12T19:13:52Z xcode project generated
-2026-12-12T19:14:21Z xcodebuild ok: scheme build, the same call as upstream scripts/build_ios.sh
-2026-12-12T19:14:25Z ipa: 1844920 bytes, sha256 10604cff432697e004d1facd9cb374b9aeebcdfb045c6856e0ea5ef3449bd441
-2026-12-12T19:14:25Z locked: 1845487 bytes in 1 part(s)
-2026-12-12T19:14:25Z job status: success
+2026-12-12T19:16:19Z run 49015028832 attempt 1 on macOS 26.7.3 arm64
+2026-12-12T19:16:23Z xcode Xcode 26.6 Build version 17F113 iphoneos-sdk 26.5 zig 0.17.0
+2026-12-12T19:16:32Z sources fetched: app 062cc60acd3b6079c9c17ba644f9cf6bb7349fd6 engine dfc9e456ce80a58ead9449ee56116dc331431ce5
+2026-12-12T19:16:33Z zig lib dir patched for iOS (source: /Users/runner/work/_temp/65288a97-9ea7-4dd8-90a2-1a3833bdbae3/zig-aarch64-macos-0.17.0/lib)
+2026-12-12T19:20:21Z engine library built in 228 s: libtfqwen4.a 15806992 bytes
+2026-12-12T19:20:42Z xcode project generated
+2026-12-12T19:21:30Z xcodebuild ok: scheme build, the same call as upstream scripts/build_ios.sh
+2026-12-12T19:21:36Z TensorFold-plain.ipa: 1844920 bytes, sha256 9c39db82c8a56b3a29d44149f4815d97ac04f912983f14243a10e9777f0d1d03; locked 1845487 bytes
+2026-12-12T19:21:36Z TensorFold-entitled.ipa: 1859088 bytes, sha256 2c27517fc3f59a88a1bc05e0c65409985eb740e9471b584f89d2a64106cd014b; locked 1859663 bytes
+2026-12-12T19:21:36Z job status: success
