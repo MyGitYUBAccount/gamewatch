@@ -1,0 +1,62 @@
+name: tensorfold-iphone build
+
+# Compiles the unsigned TensorFold iPhone app on a GitHub-hosted Mac. Runs only for this branch.
+on:
+  push:
+    branches:
+      - build/tensorfold-iphone
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tensorfold-iphone-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: unsigned iPhone app
+    runs-on: macos-26
+    timeout-minutes: 150
+    env:
+      APP_REPO: https://github.com/ThinkOffApp/tensorfold-iphone.git
+      APP_COMMIT: 062cc60acd3b6079c9c17ba644f9cf6bb7349fd6
+      ENGINE_REPO: https://github.com/ThinkOffApp/TensorFold.git
+      ENGINE_COMMIT: dfc9e456ce80a58ead9449ee56116dc331431ce5
+      BUNDLE_ID: org.example.tensorfold
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+      HOMEBREW_NO_ENV_HINTS: "1"
+    steps:
+      - name: Check out this branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          path: branch
+
+      - name: Zig 0.17.0
+        uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.17.0
+          use-cache: false
+
+      - name: Machine facts
+        run: bash branch/build/build.sh facts
+
+      - name: Fetch the two source repositories at their pinned commits
+        run: bash branch/build/build.sh sources
+
+      - name: Engine library (zig build qwen4-app-lib)
+        run: bash branch/build/build.sh engine
+
+      - name: App (xcodegen and xcodebuild, unsigned)
+        run: bash branch/build/build.sh app
+
+      - name: Package and lock the result
+        run: bash branch/build/build.sh package
+
+      - name: Commit the result to this branch
+        if: ${{ !cancelled() }}
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: bash branch/build/build.sh report
